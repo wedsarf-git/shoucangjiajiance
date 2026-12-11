@@ -60,6 +60,10 @@ Chrome 同理：`chrome://extensions/` → 打开「开发者模式」→「加�
 
 > 删除前建议先导出 CSV。浏览器自带的收藏夹历史（Edge 同步）不提供逐条回滚，删错了只能靠 CSV 或系统备份重建。
 
+### 界面语言
+
+右上角可在「中文 / EN」之间切换，选择存在本机，下次打开保持。英文界面下导出的 CSV 表头、状态名和说明也一并转为英文。收藏夹与文件夹的名称属于你自己的数据，不做翻译。
+
 ---
 
 ## 三、收藏夹管理
@@ -124,7 +128,10 @@ Chrome 同理：`chrome://extensions/` → 打开「开发者模式」→「加�
 ├── background.js    检测引擎：并发队列、超时、状态码判定、重定向与 http→https 探测
 ├── options.html     主界面（检测页 + 管理页）
 ├── options.css      样式
-└── options.js       界面逻辑：渲染、筛选、批量操作、树形管理与拖动排序
+├── options.js       界面逻辑：渲染、筛选、批量操作、树形管理与拖动排序
+└── i18n.js          中英文词条、界面语言切换
 ```
+
+界面语言：右上角「中文 / EN」切换，选择记在 `localStorage` 的 `ui.lang` 键上。没有选过时跟随浏览器界面语言。词条按中文原文索引，渲染层照旧输出中文，切换时统一翻译页面文本与 placeholder；新增文案时把中文原文补进 `i18n.js` 的 `DICT`（带变量的用 `{n}` 占位并配合 `I18N.t`），再跑一次 `node tools/check-i18n.js` 检查有没有漏。
 
 想改默认并发/超时：改 `background.js` 顶部的 `DEFAULT_TIMEOUT_MS`、`MAX_CONCURRENCY`，以及 `options.html` 里两个 `select` 的默认选中项。

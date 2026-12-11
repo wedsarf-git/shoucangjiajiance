@@ -24,6 +24,17 @@ const STATUS_META = {
   skip:     { text: '不检测', cls: 'st-skip' },
 };
 
+/* 筛选按钮的固定文案：不读 DOM 文本，避免切换语言后拿英文当标签缓存 */
+const FILTER_LABELS = {
+  all: '全部',
+  dead: '失联',
+  timeout: '超时',
+  redirect: '可迁移',
+  warn: '需确认',
+  ok: '正常',
+  skip: '不检测',
+};
+
 const state = {
   /* ---- 检测页 ---- */
   items: [],              // [{ id, title, url, path, result }]
@@ -482,12 +493,27 @@ async function init() {
   bindTabs();
   bindCheckTab();
   bindManageTab();
+  bindLanguage();              // 语言切换后重画带变量的文案
   Tooltip.bind();              // 分类说明浮窗
 
   await scanBookmarks();       // 读收藏夹 + 恢复上次检测结果
   renderTree();                // 管理页首屏
 
   bindBookmarkEvents();        // 监听其他途径（浏览器原生收藏夹、同步）带来的变化
+}
+
+/* 语言切换后，进度、统计、表格里的数字文案要按新语言重建一次 */
+function bindLanguage() {
+  document.addEventListener('i18n:change', () => {
+    Tooltip.reset();
+    updateProgress();
+    updateStats();
+    updateBatchBar();
+    if (!state.items.length) $('#empty-tip').textContent = '收藏夹里还没有任何书签';
+    if (state.items.length) renderCheckTable();
+    if (state.tree.size) renderTree();
+    if (!$('#run-hint').hidden) diagnoseTimeouts();
+  });
 }
 
 function bindTabs() {
@@ -549,7 +575,7 @@ async function scanBookmarks() {
   updateProgress();
 
   if (state.lastScanTime) {
-    $('#progress-text').textContent = `上次检测：${new Date(state.lastScanTime).toLocaleString('zh-CN')}`;
+    $('#progress-text').textContent = I18N.t('上次检测：{time}', { time: I18N.fmtTime(state.lastScanTime) });
   }
 }
 
@@ -593,8 +619,8 @@ function buildRow(item) {
   tr.innerHTML = `
     <td class="col-chk"><input type="checkbox" class="row-chk"></td>
     <td class="col-st"><span class="badge"></span><div class="reason"></div></td>
-    <td class="col-title"><div class="title-text"></div></td>
-    <td class="col-url"><a class="url-link" target="_blank" rel="noreferrer"></a></td>
+    <td class="col-title"><div class="title-text" data-no-i18n></div></td>
+    <td class="col-url"><a class="url-link" data-no-i18n target="_blank" rel="noreferrer"></a></td>
     <td class="col-path"><span class="path-text"></span></td>
     <td class="col-ops">
       <button class="btn mini" data-act="open">打开</button>
@@ -687,7 +713,7 @@ function updateStats() {
   $$('#filters .chip').forEach((chip) => {
     const f = chip.dataset.filter;
     const n = f === 'all' ? total : (counts[f] || 0);
-    const label = chip.dataset.label || chip.textContent.replace(/\s*\d+$/, '');
+    const label = FILTER_LABELS[f] || chip.dataset.label || '';
     chip.dataset.label = label;
     chip.dataset.tip = f === 'all' ? 'total' : f;
     chip.innerHTML = `${escapeHtml(label)}<span class="cnt">${n}</span>`;
@@ -702,16 +728,16 @@ function updateProgress() {
   $('#progress-bar').style.width = `${pct}%`;
 
   if (state.running) {
-    $('#progress-text').textContent = `检测中… ${done} / ${total}（${pct}%）`;
+    $('#progress-text').textContent = I18N.t('检测中… {done} / {total}（{pct}%）', { done, total, pct });
   } else if (total && done >= total) {
-    $('#progress-text').textContent = `检测完成：${done} / ${total} 项`;
+    $('#progress-text').textContent = I18N.t('检测完成：{done} / {total} 项', { done, total });
   } else if (state.lastScanTime) {
-    $('#progress-text').textContent = `上次检测：${new Date(state.lastScanTime).toLocaleString('zh-CN')}`;
+    $('#progress-text').textContent = I18N.t('上次检测：{time}', { time: I18N.fmtTime(state.lastScanTime) });
   }
 }
 
 function updateBatchBar() {
-  $('#sel-count').textContent = `已选 ${state.selected.size} 项`;
+  $('#sel-count').textContent = I18N.t('已选 {n} 项', { n: state.selected.size });
   $('#btn-del').disabled = state.selected.size === 0;
   $('#btn-recheck').disabled = state.selected.size === 0;
   $('#btn-open').disabled = state.selected.size === 0;
@@ -748,13 +774,15 @@ function scheduleUiRefresh() {
 function bindCheckTab() {
   $('#btn-scan').addEventListener('click', async () => {
     await scanBookmarks();
-    toast(`已读取 ${state.items.length} 个收藏`);
+    toast(I18N.t('已读取 {n} 个收藏', { n: state.items.length }));
   });
 
   $('#btn-run').addEventListener('click', () => {
     const { list, scope } = pickRunTargets();
     if (!list.length) { toast('当前范围内没有可检测的条目'); return; }
-    if (startRun(list)) toast(`开始检测${scope}：${list.length} 项`);
+    if (startRun(list)) {
+      toast(I18N.t('开始检测{scope}：{n} 项', { scope: I18N.tr(scope), n: list.length }));
+    }
   });
 
   $('#btn-stop').addEventListener('click', () => {
@@ -810,7 +838,7 @@ function bindCheckTab() {
   $('#btn-open').addEventListener('click', () => {
     const list = state.items.filter((it) => state.selected.has(it.id));
     if (!list.length) return;
-    if (list.length > 8 && !confirm(`将打开 ${list.length} 个标签页，确定吗？`)) return;
+    if (list.length > 8 && !confirm(I18N.t('将打开 {n} 个标签页，确定吗？', { n: list.length }))) return;
     list.forEach((it) => chrome.tabs.create({ url: it.url, active: false }));
   });
 
@@ -963,8 +991,13 @@ function onWorkerMessage(msg) {
     }, {});
 
     toast(msg.aborted
-      ? `已中止：完成 ${msg.done} / ${msg.total} 项`
-      : `检测完成：失联 ${counts.dead || 0} 项、超时 ${counts.timeout || 0} 项、需确认 ${counts.warn || 0} 项、可迁移 ${counts.redirect || 0} 项`);
+      ? I18N.t('已中止：完成 {done} / {total} 项', { done: msg.done, total: msg.total })
+      : I18N.t('检测完成：失联 {dead} 项、超时 {timeout} 项、需确认 {warn} 项、可迁移 {redirect} 项', {
+        dead: counts.dead || 0,
+        timeout: counts.timeout || 0,
+        warn: counts.warn || 0,
+        redirect: counts.redirect || 0,
+      }));
 
     // 结束后看一眼"超时"的分布，判断是本轮网络问题还是真失效
     if (!msg.aborted) diagnoseTimeouts();
@@ -1012,9 +1045,11 @@ function diagnoseTimeouts() {
 
   const pct = Math.round((timed.length / Math.max(1, runItems.length)) * 100);
   bar.innerHTML = `
-    <span class="hint-text">本次 <b>${timed.length}</b> 条超时，分散在 <b>${hosts.size}</b> 个不同站点，占已测的 ${pct}%。
-      这种分布更像本地网络 / 代理问题，而不是收藏失效。</span>
-    <button class="btn small" data-act="recheck-timeout">重测这 ${timed.length} 项（20 秒）</button>`;
+    <span class="hint-text">${escapeHtml(I18N.t(
+      '本次 {n} 条超时，分散在 {h} 个不同站点，占已测的 {p}%。这种分布更像本地网络 / 代理问题，而不是收藏失效。',
+      { n: timed.length, h: hosts.size, p: pct },
+    ))}</span>
+    <button class="btn small" data-act="recheck-timeout">${escapeHtml(I18N.t('重测这 {n} 项（20 秒）', { n: timed.length }))}</button>`;
   bar.hidden = false;
 
   state.timeoutIds = timed.map((it) => it.id);
@@ -1029,7 +1064,7 @@ function recheckTimeouts() {
   $('#sel-timeout').value = '20';   // 放宽超时，给慢站点一次机会
   $('#run-hint').hidden = true;
   startRun(list);
-  toast(`正在用 20 秒超时重测 ${list.length} 项`);
+  toast(I18N.t('正在用 20 秒超时重测 {n} 项', { n: list.length }));
 }
 
 /* 更新地址（弹窗里可同时改标题和网址） */
@@ -1049,7 +1084,7 @@ async function updateItem(item) {
         label: '网址',
         value: suggestion || item.url,
         placeholder: 'https://',
-        hint: suggestion ? `检测到可用地址：${suggestion}` : '',
+        hint: suggestion ? I18N.t('检测到可用地址：{url}', { url: suggestion }) : '',
       },
     ],
     onSubmit: (v) => {
@@ -1117,8 +1152,8 @@ function openBatchUpdateDialog(rows) {
     box.innerHTML = `
       <h3>批量更新地址信息</h3>
       <p class="dialog-note">
-        勾选需要更新的条目，右侧的新地址可以直接改。<br>
-        本次共 ${rows.length} 项，其中 <b>${sugCount}</b> 项检测到了新地址（已自动勾选并填入）。
+        ${escapeHtml(I18N.t('勾选需要更新的条目，右侧的新地址可以直接改。'))}<br>
+        ${escapeHtml(I18N.t('本次共 {n} 项，其中 {m} 项检测到了新地址（已自动勾选并填入）。', { n: rows.length, m: sugCount }))}
       </p>
       <div class="batch-tools">
         <label class="chk"><input type="checkbox" id="batch-all"> 全选</label>
@@ -1131,11 +1166,11 @@ function openBatchUpdateDialog(rows) {
             <input type="checkbox" class="batch-chk" data-i="${i}" ${r.checked ? 'checked' : ''}>
             <div class="batch-main">
               <div class="batch-title">
-                ${escapeHtml(r.item.title)}
+                <span class="batch-name" data-no-i18n>${escapeHtml(r.item.title)}</span>
                 ${r.sug ? '' : '<span class="batch-tag">无建议地址</span>'}
               </div>
               <div class="batch-urls">
-                <span class="batch-old" title="${escapeHtml(r.item.url)}">${escapeHtml(shortText(r.item.url, 56))}</span>
+                <span class="batch-old" data-no-i18n title="${escapeHtml(r.item.url)}">${escapeHtml(shortText(r.item.url, 56))}</span>
                 <span class="batch-arrow">→</span>
                 <input type="text" class="batch-new" data-i="${i}" value="${escapeHtml(r.value)}" placeholder="https://">
               </div>
@@ -1160,7 +1195,7 @@ function openBatchUpdateDialog(rows) {
 
     const refreshCount = () => {
       const n = chks().filter((c) => c.checked).length;
-      countEl.textContent = `已勾选 ${n} / ${rows.length} 项`;
+      countEl.textContent = I18N.t('已勾选 {n} / {m} 项', { n, m: rows.length });
       allChk.checked = n > 0 && n === rows.length;
       allChk.indeterminate = n > 0 && n < rows.length;
     };
@@ -1219,7 +1254,7 @@ function openBatchUpdateDialog(rows) {
         const url = inputs()[i].value.trim();
         if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) {
           errEl.hidden = false;
-          errEl.textContent = `第 ${i + 1} 条的新地址格式不对，需要带 protocol（如 https://）`;
+          errEl.textContent = I18N.t('第 {n} 条的新地址格式不对，需要带 protocol（如 https://）', { n: i + 1 });
           invalid = true;
           return;
         }
@@ -1280,8 +1315,12 @@ async function applyBatchUpdate(picked) {
   persistSoon();
 
   toast(fail
-    ? `已更新 ${ok} 项，${fail} 项失败：${failNames.slice(0, 3).join('、')}`
-    : `已更新 ${ok} 项地址`);
+    ? I18N.t('已更新 {n} 项，{m} 项失败：{names}', {
+      n: ok,
+      m: fail,
+      names: failNames.slice(0, 3).join(I18N.lang === 'en' ? ', ' : '、'),
+    })
+    : I18N.t('已更新 {n} 项地址', { n: ok }));
 }
 
 /* 删除（逐条调用 API，单条失败不影响其它） */
@@ -1289,7 +1328,7 @@ async function deleteItems(list) {
   list = (list || []).filter(Boolean);
   if (!list.length) return;
 
-  const msg = `确认删除 ${list.length} 个收藏？\n\n此操作不可撤销，删除后只能靠浏览器同步历史或备份恢复。建议先点「导出 CSV」留一份报告。`;
+  const msg = I18N.t('确认删除 {n} 个收藏？\n\n此操作不可撤销，删除后只能靠浏览器同步历史或备份恢复。建议先点「导出 CSV」留一份报告。', { n: list.length });
   if (!confirm(msg)) return;
 
   let ok = 0;
@@ -1313,20 +1352,23 @@ async function deleteItems(list) {
   await refreshAfterChange();
   updateBatchBar();
 
-  toast(fail ? `已删除 ${ok} 个，${fail} 个失败` : `已删除 ${ok} 个收藏`);
+  toast(fail
+    ? I18N.t('已删除 {n} 个，{m} 个失败', { n: ok, m: fail })
+    : I18N.t('已删除 {n} 个收藏', { n: ok }));
 }
 
 /* 导出 CSV 报告（带 BOM，Excel 打开不乱码） */
 function exportCsv() {
-  const header = ['状态', '说明', '标题', '地址', '所在文件夹', '建议地址', 'HTTP状态', '检测时间'];
-  const timeText = state.lastScanTime ? new Date(state.lastScanTime).toLocaleString('zh-CN') : '';
+  const header = ['状态', '说明', '标题', '地址', '所在文件夹', '建议地址', 'HTTP状态', '检测时间']
+    .map((h) => I18N.tr(h));
+  const timeText = state.lastScanTime ? I18N.fmtTime(state.lastScanTime) : '';
 
   const rows = [header];
   for (const it of state.items) {
     const s = (it.result && it.result.status) || 'pending';
     rows.push([
-      STATUS_META[s] ? STATUS_META[s].text : s,
-      (it.result && it.result.reason) || '',
+      I18N.tr(STATUS_META[s] ? STATUS_META[s].text : s),
+      I18N.tr((it.result && it.result.reason) || ''),
       it.title,
       it.url,
       it.path,
@@ -1342,7 +1384,7 @@ function exportCsv() {
 
   const a = document.createElement('a');
   a.href = url;
-  a.download = `收藏夹检测报告_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = I18N.t('收藏夹检测报告_{date}.csv', { date: new Date().toISOString().slice(0, 10) });
   a.click();
 
   setTimeout(() => URL.revokeObjectURL(url), 5000);
@@ -1428,6 +1470,7 @@ function renderNode(node) {
 
   const title = document.createElement('span');
   title.className = 'ttl';
+  title.dataset.noI18n = '1';
   title.textContent = node.title || (isFolder ? '(未命名文件夹)' : '(无标题)');
   title.title = node.title || '';
   row.appendChild(title);
@@ -1435,11 +1478,12 @@ function renderNode(node) {
   if (isFolder) {
     const cnt = document.createElement('span');
     cnt.className = 'cnt';
-    cnt.textContent = `${countDescendants(node)} 项`;
+    cnt.textContent = I18N.t('{n} 项', { n: countDescendants(node) });
     row.appendChild(cnt);
   } else {
     const u = document.createElement('span');
     u.className = 'u';
+    u.dataset.noI18n = '1';
     u.textContent = node.url;
     u.title = node.url;
     row.appendChild(u);
@@ -1884,9 +1928,11 @@ async function deleteSelectedNode() {
   const isFolder = !node.url;
   if (isFolder) {
     const count = countDescendants(node);
-    if (!confirm(`确认删除文件夹「${node.title || '(未命名)'}」及其中 ${count} 个收藏？\n\n删除不可撤销。`)) return;
+    const name = node.title || I18N.tr('(未命名)');
+    if (!confirm(I18N.t('确认删除文件夹「{name}」及其中 {n} 个收藏？\n\n删除不可撤销。', { name, n: count }))) return;
   } else {
-    if (!confirm(`确认删除「${node.title || node.url}」？\n\n删除不可撤销。`)) return;
+    const name = node.title || node.url;
+    if (!confirm(I18N.t('确认删除「{name}」？\n\n删除不可撤销。', { name }))) return;
   }
 
   try {
