@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>收藏夹体检 · 失效链接检测与整理</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+
+  <!-- ===================== 顶栏 ===================== -->
+  <header class="topbar">
+    <div class="brand">
+      收藏夹体检
+      <span class="brand-sub">失效链接检测 · 收藏夹整理</span>
+    </div>
+    <nav class="tabs">
+      <button class="tab active" data-tab="check">① 检测与清理</button>
+      <button class="tab" data-tab="manage">② 收藏夹管理</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ===================== 检测与清理 ===================== -->
+    <section id="panel-check" class="panel">
+
+      <div class="toolbar">
+        <button id="btn-scan" class="btn">读取收藏夹</button>
+        <button id="btn-run" class="btn primary">开始检测</button>
+        <button id="btn-stop" class="btn" disabled>停止</button>
+
+        <span class="sep"></span>
+
+        <label class="ctl">并发
+          <select id="sel-concurrency">
+            <option value="4">4</option>
+            <option value="8" selected>8</option>
+            <option value="12">12</option>
+            <option value="16">16</option>
+          </select>
+        </label>
+
+        <label class="ctl">超时
+          <select id="sel-timeout">
+            <option value="8">8 秒</option>
+            <option value="12" selected>12 秒</option>
+            <option value="20">20 秒</option>
+            <option value="30">30 秒</option>
+          </select>
+        </label>
+
+        <span class="sep"></span>
+
+        <input id="inp-keyword" class="search" type="search" placeholder="按标题 / 网址 / 文件夹筛选">
+        <button id="btn-export" class="btn">导出 CSV</button>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress"><div id="progress-bar" class="bar"></div></div>
+        <div id="progress-text" class="progress-text">还没有开始检测</div>
+      </div>
+
+      <div id="stats" class="stats"></div>
+
+      <!-- 超时归因提示：检测完成后若超时分散在大量站点上，提示多半是网络问题 -->
+      <div id="run-hint" class="run-hint" hidden></div>
+
+      <div class="filters" id="filters">
+        <button class="chip active" data-filter="all">全部</button>
+        <button class="chip" data-filter="dead">失联</button>
+        <button class="chip" data-filter="timeout">超时</button>
+        <button class="chip" data-filter="redirect">可迁移</button>
+        <button class="chip" data-filter="warn">需确认</button>
+        <button class="chip" data-filter="ok">正常</button>
+        <button class="chip" data-filter="skip">不检测</button>
+      </div>
+
+      <div class="batchbar">
+        <label class="chk"><input type="checkbox" id="chk-all"> 全选当前列表</label>
+        <span id="sel-count" class="muted">已选 0 项</span>
+        <span class="sep"></span>
+        <button id="btn-recheck" class="btn">重新检测选中</button>
+        <button id="btn-open" class="btn">打开选中</button>
+        <button id="btn-update-batch" class="btn">更新选中</button>
+        <button id="btn-del" class="btn danger">删除选中</button>
+      </div>
+
+      <div class="table-wrap">
+        <table class="grid">
+          <thead>
+            <tr>
+              <th class="col-chk"></th>
+              <th class="col-st">状态</th>
+              <th class="col-title">标题</th>
+              <th class="col-url">地址</th>
+              <th class="col-path">所在文件夹</th>
+              <th class="col-ops">操作</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+        <div id="empty-tip" class="empty">正在读取收藏夹…</div>
+      </div>
+    </section>
+
+    <!-- ===================== 收藏夹管理 ===================== -->
+    <section id="panel-manage" class="panel" hidden>
+      <div class="toolbar">
+        <button id="m-add-bm" class="btn primary">＋ 新增收藏</button>
+        <button id="m-add-folder" class="btn">＋ 新建文件夹</button>
+
+        <span class="sep"></span>
+
+        <button id="m-edit" class="btn">编辑</button>
+        <button id="m-delete" class="btn danger">删除</button>
+
+        <span class="sep"></span>
+
+        <button id="m-up" class="btn">↑ 上移</button>
+        <button id="m-down" class="btn">↓ 下移</button>
+
+        <span class="sep"></span>
+
+        <button id="m-expand" class="btn">展开全部</button>
+        <button id="m-collapse" class="btn">收起全部</button>
+      </div>
+
+      <p class="hint-line">
+        拖动条目可以调整顺序；把条目拖到文件夹上，可以移进该文件夹；双击条目可快速编辑。改动会立即写回浏览器收藏夹。
+      </p>
+
+      <div class="tree-wrap">
+        <ul id="tree" class="tree"></ul>
+      </div>
+    </section>
+  </main>
+
+  <!-- 通用弹窗 -->
+  <div id="dialog-mask" class="dialog-mask" hidden>
+    <div class="dialog" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <!-- 轻提示 -->
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="options.js"></script>
+</body>
+</html>

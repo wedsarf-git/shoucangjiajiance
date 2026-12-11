@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "收藏夹体检 · 失效链接检测与整理",
+  "version": "1.0.0",
+  "description": "批量检测浏览器收藏夹链接是否可访问，区分失联与网络超时，标出需确认/可迁移项并按需删除或更新地址；同时支持收藏与文件夹的新增、编辑、删除和拖动排序。",
+  "minimum_chrome_version": "102",
+  "permissions": [
+    "bookmarks",
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "打开收藏夹体检"
+  }
+}
